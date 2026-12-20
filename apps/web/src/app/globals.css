@@ -59,3 +59,6 @@ footer{padding:28px 0 5px;text-align:center;color:#718178;font-size:12px}footer 
 .draft-actions{display:flex;justify-content:flex-end;gap:9px}
 .draft-actions .secondary-button{margin:0}
 @media(max-width:650px){.draft-generator{flex-direction:column;align-items:stretch}.draft-meta{flex-direction:column}.draft-actions{justify-content:stretch}.draft-actions button{flex:1}}
+
+.approved-drafts{margin-top:28px;border-top:1px solid var(--line);padding-top:20px}
+.approved-drafts h3{font-family:'Space Grotesk',sans-serif;font-size:17px}
