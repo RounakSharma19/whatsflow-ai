@@ -33,6 +33,7 @@ export class BaileysAdapter implements WhatsAppAdapter {
   private status: WhatsAppConnectionStatus = { connected: false };
   private qr: string | undefined;
   private connectPromise: Promise<void> | null = null;
+  private connecting = false;
   private messageHandlers = new Set<(message: NormalizedMessage) => void | Promise<void>>();
   private statusHandlers = new Set<ConnectionListener>();
   private manuallyDisconnected = false;
@@ -44,14 +45,18 @@ export class BaileysAdapter implements WhatsAppAdapter {
   ) {}
 
   async connect(): Promise<void> {
-    if (this.status.connected) return;
+    if (this.status.connected || this.connecting) return;
     if (this.connectPromise) return this.connectPromise;
 
     this.manuallyDisconnected = false;
+    this.connecting = true;
     this.connectPromise = this.openSocket();
 
     try {
       await this.connectPromise;
+    } catch (error) {
+      this.connecting = false;
+      throw error;
     } finally {
       this.connectPromise = null;
     }
@@ -78,12 +83,14 @@ export class BaileysAdapter implements WhatsAppAdapter {
       }
 
       if (update.connection === "open") {
+        this.connecting = false;
         this.qr = undefined;
         this.status = { connected: true, lastConnectedAt: new Date() };
         this.emitStatus();
       }
 
       if (update.connection === "close") {
+        this.connecting = false;
         const statusCode = (update.lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)
           ?.output?.statusCode;
         const loggedOut = statusCode === DisconnectReason.loggedOut;
@@ -147,6 +154,7 @@ export class BaileysAdapter implements WhatsAppAdapter {
 
   async disconnect(): Promise<void> {
     this.manuallyDisconnected = true;
+    this.connecting = false;
     const socket = this.socket;
     this.socket = null;
     this.qr = undefined;
