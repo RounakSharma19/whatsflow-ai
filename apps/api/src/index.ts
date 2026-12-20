@@ -21,6 +21,7 @@ const ollama = new OllamaClient(config.ollamaBaseUrl, config.ollamaModel);
 whatsapp.onMessage(async (message) => {
   try {
     const inserted = await messageStore.saveInbound(message);
+    await messageStore.upsertContactFromInbound(message.chatId, message.senderId);
     app.log.info(
       {
         messageId: message.id,
@@ -45,7 +46,7 @@ whatsapp.onStatus((status) => {
 
 await app.register(cors, {
   origin: config.allowedOrigins,
-  methods: ["GET", "POST", "PATCH"],
+  methods: ["GET", "POST", "PATCH", "PUT"],
 });
 
 app.get("/health", async () => ({
@@ -58,6 +59,45 @@ app.get("/health", async () => ({
 }));
 
 app.get("/whatsapp/status", async () => whatsapp.getConnectionDetails());
+
+app.get<{ Querystring: { search?: string } }>("/contacts", async (request, reply) => {
+  if (!messageStore.enabled) {
+    return reply.code(503).send({ error: "Configure DATABASE_URL to manage contacts." });
+  }
+  const search = (request.query.search ?? "").trim().slice(0, 100);
+  return { contacts: await messageStore.listContacts(search) };
+});
+
+app.put<{ Params: { chatId: string }; Body: {
+  displayName?: string;
+  consentGranted: boolean;
+  aiRepliesEnabled: boolean;
+  automationEnabled: boolean;
+} }>("/contacts/:chatId/permissions", async (request, reply) => {
+  const chatId = decodeURIComponent(request.params.chatId).trim();
+  const body = request.body;
+  if (!chatId || chatId.length > 200 ||
+      typeof body?.consentGranted !== "boolean" ||
+      typeof body?.aiRepliesEnabled !== "boolean" ||
+      typeof body?.automationEnabled !== "boolean" ||
+      (body.aiRepliesEnabled && !body.consentGranted) ||
+      (body.automationEnabled && !body.consentGranted)) {
+    return reply.code(400).send({
+      error: "Provide valid consentGranted, aiRepliesEnabled and automationEnabled booleans. AI and automation permissions require recorded consent.",
+    });
+  }
+  if (!messageStore.enabled) {
+    return reply.code(503).send({ error: "Configure DATABASE_URL to manage contacts." });
+  }
+  await messageStore.updateContactPermissions({
+    chatId,
+    displayName: typeof body.displayName === "string" ? body.displayName.trim().slice(0, 120) : undefined,
+    consentGranted: body.consentGranted,
+    aiRepliesEnabled: body.aiRepliesEnabled,
+    automationEnabled: body.automationEnabled,
+  });
+  return { chatId, ...body, message: "Contact permissions saved." };
+});
 app.get("/ai/drafts", async (request, reply) => {
   if (!messageStore.enabled) {
     return reply.code(503).send({ error: "Configure DATABASE_URL to enable AI draft review." });
@@ -79,7 +119,11 @@ app.post<{ Body: { chatId: string } }>("/ai/drafts", async (request, reply) => {
     return reply.code(503).send({ error: "Configure DATABASE_URL to enable AI draft review." });
   }
   if (!config.allowedContacts.includes(chatId)) {
-    return reply.code(403).send({ error: "This contact is not in WHATSAPP_ALLOWED_CONTACTS. Add only contacts who have consented to AI-assisted replies." });
+    return reply.code(403).send({ error: "This contact is not in WHATSAPP_ALLOWED_CONTACTS." });
+  }
+  const permissions = await messageStore.getContactPermissions(chatId);
+  if (!permissions?.consentGranted || !permissions.aiRepliesEnabled) {
+    return reply.code(403).send({ error: "Record this contact's consent and enable AI replies in Contact management before generating drafts." });
   }
 
   try {
@@ -146,9 +190,11 @@ app.post<{ Params: { id: string } }>("/ai/drafts/:id/send", async (request, repl
   if (!claimed) {
     return reply.code(409).send({ error: "Only an approved, unsent draft can be sent. It may already have been sent or another request is processing it." });
   }
-  if (!config.allowedContacts.includes(claimed.chatId)) {
+  const permissions = await messageStore.getContactPermissions(claimed.chatId);
+  if (!config.allowedContacts.includes(claimed.chatId) ||
+      !permissions?.consentGranted || !permissions.aiRepliesEnabled) {
     await messageStore.markDraftFailed(id);
-    return reply.code(403).send({ error: "Recipient is no longer allowlisted. Draft was not sent." });
+    return reply.code(403).send({ error: "Recipient is no longer allowlisted or consent/AI permission is disabled. Draft was not sent." });
   }
 
   try {
