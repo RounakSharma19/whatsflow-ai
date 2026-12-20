@@ -23,7 +23,8 @@ const getMessageText = (message: WAMessage): string | undefined => {
     content.extendedTextMessage?.text ??
     content.imageMessage?.caption ??
     content.videoMessage?.caption ??
-    content.documentMessage?.caption
+    content.documentMessage?.caption ??
+    undefined
   );
 };
 
@@ -43,7 +44,8 @@ export class BaileysAdapter implements WhatsAppAdapter {
   ) {}
 
   async connect(): Promise<void> {
-    if (this.status.connected || this.connectPromise) return this.connectPromise ?? Promise.resolve();
+    if (this.status.connected) return;
+    if (this.connectPromise) return this.connectPromise;
 
     this.manuallyDisconnected = false;
     this.connectPromise = this.openSocket();
@@ -64,11 +66,9 @@ export class BaileysAdapter implements WhatsAppAdapter {
       printQRInTerminal: false,
       markOnlineOnConnect: false,
       syncFullHistory: false,
-      logger: undefined,
     });
 
     this.socket = socket;
-
     socket.ev.on("creds.update", saveCreds);
 
     socket.ev.on("connection.update", (update) => {
@@ -149,9 +149,7 @@ export class BaileysAdapter implements WhatsAppAdapter {
     this.socket = null;
     this.qr = undefined;
 
-    if (socket) {
-      socket.end(undefined);
-    }
+    if (socket) socket.end(undefined);
 
     this.status = { connected: false };
     this.emitStatus();
@@ -177,22 +175,14 @@ export class BaileysAdapter implements WhatsAppAdapter {
     if (!this.sendEnabled) {
       throw new Error("Outbound messaging is disabled. Set WHATSAPP_SEND_ENABLED=true only after reviewing the safety settings.");
     }
-
-    if (!this.socket || !this.status.connected) {
-      throw new Error("WhatsApp is not connected.");
-    }
-
-    if (message.requiresApproval) {
-      throw new Error("This message requires human approval before it can be sent.");
-    }
-
+    if (!this.socket || !this.status.connected) throw new Error("WhatsApp is not connected.");
+    if (message.requiresApproval) throw new Error("This message requires human approval before it can be sent.");
     if (this.allowedContacts.length === 0 || !this.allowedContacts.includes(message.chatId)) {
       throw new Error("Recipient is not in WHATSAPP_ALLOWED_CONTACTS.");
     }
 
     const result = await this.socket.sendMessage(message.chatId, { text: message.text });
     if (!result?.key.id) throw new Error("WhatsApp did not return a message ID.");
-
     return { messageId: result.key.id };
   }
 
