@@ -20,11 +20,29 @@ type ManagedContact = {
   lastMessagePreview: string | null;
 };
 
+type ConversationMessage = {
+  id: string;
+  chatId: string;
+  senderId: string;
+  text: string;
+  timestamp: string;
+  direction: "inbound" | "outbound";
+};
+
+type ConversationDraft = {
+  id: string;
+  chatId: string;
+  draftText: string;
+  status: "pending" | "approved" | "rejected" | "sending" | "sent" | "failed";
+  createdAt: string;
+  reviewedAt: string | null;
+};
+
 type ReplyDraft = {
   id: string;
   chatId: string;
   draftText: string;
-  status: "pending" | "approved" | "rejected";
+  status: "pending" | "approved" | "rejected" | "sending" | "sent" | "failed";
   createdAt: string;
 };
 
@@ -43,6 +61,11 @@ export default function HomePage() {
   const [contactSearch, setContactSearch] = useState("");
   const [contactMessage, setContactMessage] = useState("");
   const [contactBusy, setContactBusy] = useState(false);
+  const [selectedChatId, setSelectedChatId] = useState("");
+  const [conversationMessages, setConversationMessages] = useState<ConversationMessage[]>([]);
+  const [conversationDrafts, setConversationDrafts] = useState<ConversationDraft[]>([]);
+  const [conversationBusy, setConversationBusy] = useState(false);
+  const [conversationError, setConversationError] = useState("");
 
   const refresh = useCallback(async () => {
     try {
@@ -82,6 +105,29 @@ export default function HomePage() {
       // Contact management requires the local API and PostgreSQL.
     }
   }, [contactSearch]);
+
+  const loadConversation = useCallback(async () => {
+    if (!selectedChatId) { setConversationMessages([]); setConversationDrafts([]); return; }
+    try {
+      const response = await fetch(API + "/contacts/" + encodeURIComponent(selectedChatId) + "/conversation?limit=100", { cache: "no-store" });
+      const data = await response.json() as { error?: string; messages?: ConversationMessage[]; drafts?: ConversationDraft[] };
+      if (!response.ok) throw new Error(data.error ?? "Could not load conversation.");
+      setConversationMessages(data.messages ?? []);
+      setConversationDrafts(data.drafts ?? []);
+      setConversationError("");
+    } catch (cause) { setConversationError(cause instanceof Error ? cause.message : "Could not load conversation."); }
+  }, [selectedChatId]);
+
+  const openConversation = async (contact: ManagedContact) => {
+    setSelectedChatId(contact.chatId); setChatId(contact.chatId); setConversationBusy(true); setConversationError("");
+    try {
+      const response = await fetch(API + "/contacts/" + encodeURIComponent(contact.chatId) + "/conversation?limit=100", { cache: "no-store" });
+      const data = await response.json() as { error?: string; messages?: ConversationMessage[]; drafts?: ConversationDraft[] };
+      if (!response.ok) throw new Error(data.error ?? "Could not load conversation.");
+      setConversationMessages(data.messages ?? []); setConversationDrafts(data.drafts ?? []);
+    } catch (cause) { setConversationError(cause instanceof Error ? cause.message : "Could not load conversation."); }
+    finally { setConversationBusy(false); }
+  };
 
   const saveContact = async (contact: ManagedContact, changes: Partial<ManagedContact>) => {
     const next = { ...contact, ...changes };
@@ -176,13 +222,15 @@ export default function HomePage() {
     void refresh();
     void loadDrafts();
     void loadContacts();
+    void loadConversation();
     const timer = window.setInterval(() => {
       void refresh();
       void loadDrafts();
       void loadContacts();
+      void loadConversation();
     }, 5_000);
     return () => window.clearInterval(timer);
-  }, [refresh, loadDrafts, loadContacts]);
+  }, [refresh, loadDrafts, loadContacts, loadConversation]);
 
   const connect = async () => {
     setBusy(true);
@@ -300,6 +348,7 @@ export default function HomePage() {
                 <small>{contact.chatId}</small>
               </div>
               {contact.lastMessagePreview && <p className="contact-preview">Latest: {contact.lastMessagePreview}</p>}
+              <div className="contact-open"><button className="secondary-button" disabled={contactBusy} onClick={() => void openConversation(contact)}>View conversation</button></div>
               <div className="permission-list">
                 <label><input type="checkbox" checked={contact.consentGranted} disabled={contactBusy} onChange={(event) => void saveContact(contact, { consentGranted: event.target.checked, ...(event.target.checked ? {} : { aiRepliesEnabled: false, automationEnabled: false }) })} /><span>Consent recorded</span></label>
                 <label><input type="checkbox" checked={contact.aiRepliesEnabled} disabled={contactBusy || !contact.consentGranted} onChange={(event) => void saveContact(contact, { aiRepliesEnabled: event.target.checked })} /><span>AI replies</span></label>
@@ -309,6 +358,27 @@ export default function HomePage() {
           ))}
         </div>
       </section>
+
+      {selectedChatId && (
+        <section className="connection-card conversation-viewer">
+          <div className="card-heading"><div><p className="eyebrow">MESSAGE HISTORY · AI REVIEW</p><h2>Conversation</h2><p className="conversation-contact">{selectedChatId}</p></div><button className="secondary-button" disabled={conversationBusy} onClick={() => void loadConversation()}>Refresh</button></div>
+          {conversationError && <p className="error">{conversationError}</p>}
+          {conversationBusy ? <p className="empty-drafts">Loading conversation…</p> : (
+            <div className="conversation-messages">
+              {conversationMessages.length === 0 ? <p className="empty-drafts">No stored messages for this contact.</p> : conversationMessages.map((message) => (
+                <article className={"message-bubble " + (message.direction === "outbound" ? "outbound" : "inbound")} key={message.id}>
+                  <p>{message.text}</p><small>{message.direction === "outbound" ? "You" : "Contact"} · {new Date(message.timestamp).toLocaleString()}</small>
+                </article>
+              ))}
+            </div>
+          )}
+          <div className="conversation-drafts"><h3>AI drafts for this contact</h3>
+            {conversationDrafts.length === 0 ? <p className="empty-drafts">No AI drafts created for this conversation.</p> : conversationDrafts.map((draft) => (
+              <article className="draft-item" key={draft.id}><div className="draft-meta"><strong>{draft.status.toUpperCase()}</strong><small>{new Date(draft.createdAt).toLocaleString()}</small></div><p>{draft.draftText}</p></article>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="connection-card ai-review">
         <div className="card-heading">
