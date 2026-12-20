@@ -30,6 +30,19 @@ export class MessageStore {
       "CREATE INDEX IF NOT EXISTS whatsapp_messages_chat_time_idx ON whatsapp_messages (chat_id, occurred_at DESC)",
     );
     await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS whatsapp_contacts (
+        chat_id TEXT PRIMARY KEY,
+        display_name TEXT NOT NULL,
+        consent_granted BOOLEAN NOT NULL DEFAULT FALSE,
+        ai_replies_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+        automation_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CHECK (ai_replies_enabled = FALSE OR consent_granted = TRUE),
+        CHECK (automation_enabled = FALSE OR consent_granted = TRUE)
+      )
+    `);
+    await this.pool.query(`
       CREATE TABLE IF NOT EXISTS ai_reply_drafts (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         chat_id TEXT NOT NULL,
@@ -51,6 +64,85 @@ export class MessageStore {
     );
     await this.pool.query(
       "CREATE INDEX IF NOT EXISTS ai_reply_drafts_status_created_idx ON ai_reply_drafts (status, created_at DESC)",
+    );
+  }
+
+  async upsertContactFromInbound(chatId: string, senderId: string): Promise<void> {
+    if (!this.pool) return;
+    await this.pool.query(
+      `INSERT INTO whatsapp_contacts (chat_id, display_name)
+       VALUES ($1, $2)
+       ON CONFLICT (chat_id) DO NOTHING`,
+      [chatId, senderId || chatId],
+    );
+  }
+
+  async listContacts(search = ""): Promise<Array<{
+    chatId: string;
+    displayName: string;
+    consentGranted: boolean;
+    aiRepliesEnabled: boolean;
+    automationEnabled: boolean;
+    lastMessageAt: string | null;
+    lastMessagePreview: string | null;
+  }>> {
+    if (!this.pool) return [];
+    const result = await this.pool.query(
+      `SELECT c.chat_id AS "chatId", c.display_name AS "displayName",
+              c.consent_granted AS "consentGranted",
+              c.ai_replies_enabled AS "aiRepliesEnabled",
+              c.automation_enabled AS "automationEnabled",
+              latest.occurred_at AS "lastMessageAt",
+              latest.body AS "lastMessagePreview"
+       FROM whatsapp_contacts c
+       LEFT JOIN LATERAL (
+         SELECT occurred_at, body FROM whatsapp_messages
+         WHERE chat_id = c.chat_id
+         ORDER BY occurred_at DESC LIMIT 1
+       ) latest ON TRUE
+       WHERE c.chat_id ILIKE $1 OR c.display_name ILIKE $1
+       ORDER BY latest.occurred_at DESC NULLS LAST, c.chat_id
+       LIMIT 100`,
+      [`%${search}%`],
+    );
+    return result.rows;
+  }
+
+  async getContactPermissions(chatId: string): Promise<{
+    consentGranted: boolean;
+    aiRepliesEnabled: boolean;
+    automationEnabled: boolean;
+  } | null> {
+    if (!this.pool) return null;
+    const result = await this.pool.query(
+      `SELECT consent_granted AS "consentGranted",
+              ai_replies_enabled AS "aiRepliesEnabled",
+              automation_enabled AS "automationEnabled"
+       FROM whatsapp_contacts WHERE chat_id = $1`,
+      [chatId],
+    );
+    return result.rows[0] ?? null;
+  }
+
+  async updateContactPermissions(input: {
+    chatId: string;
+    displayName?: string;
+    consentGranted: boolean;
+    aiRepliesEnabled: boolean;
+    automationEnabled: boolean;
+  }): Promise<void> {
+    if (!this.pool) throw new Error("PostgreSQL persistence is not configured.");
+    await this.pool.query(
+      `INSERT INTO whatsapp_contacts
+        (chat_id, display_name, consent_granted, ai_replies_enabled, automation_enabled, updated_at)
+       VALUES ($1, COALESCE(NULLIF($2, ''), $1), $3, $4, $5, NOW())
+       ON CONFLICT (chat_id) DO UPDATE SET
+         display_name = COALESCE(NULLIF(EXCLUDED.display_name, ''), whatsapp_contacts.display_name),
+         consent_granted = EXCLUDED.consent_granted,
+         ai_replies_enabled = EXCLUDED.ai_replies_enabled,
+         automation_enabled = EXCLUDED.automation_enabled,
+         updated_at = NOW()`,
+      [input.chatId, input.displayName ?? "", input.consentGranted, input.aiRepliesEnabled, input.automationEnabled],
     );
   }
 
