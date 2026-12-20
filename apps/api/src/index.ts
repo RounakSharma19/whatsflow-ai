@@ -91,7 +91,7 @@ app.put<{ Params: { chatId: string }; Body: {
   }
   await messageStore.updateContactPermissions({
     chatId,
-    displayName: typeof body.displayName === "string" ? body.displayName.trim().slice(0, 120) : undefined,
+    ...(typeof body.displayName === "string" ? { displayName: body.displayName.trim().slice(0, 120) } : {}),
     consentGranted: body.consentGranted,
     aiRepliesEnabled: body.aiRepliesEnabled,
     automationEnabled: body.automationEnabled,
