@@ -29,6 +29,20 @@ export class MessageStore {
     await this.pool.query(
       "CREATE INDEX IF NOT EXISTS whatsapp_messages_chat_time_idx ON whatsapp_messages (chat_id, occurred_at DESC)",
     );
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS ai_reply_drafts (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        chat_id TEXT NOT NULL,
+        source_message_id TEXT,
+        draft_text TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        reviewed_at TIMESTAMPTZ
+      )
+    `);
+    await this.pool.query(
+      "CREATE INDEX IF NOT EXISTS ai_reply_drafts_status_created_idx ON ai_reply_drafts (status, created_at DESC)",
+    );
   }
 
   async saveInbound(message: NormalizedMessage): Promise<boolean> {
@@ -64,6 +78,37 @@ export class MessageStore {
       [chatId, safeLimit],
     );
     return result.rows;
+  }
+
+  async createDraft(chatId: string, sourceMessageId: string | null, draftText: string): Promise<{ id: string; chatId: string; draftText: string; status: string; createdAt: string }> {
+    if (!this.pool) throw new Error("PostgreSQL persistence is not configured.");
+    const result = await this.pool.query(
+      `INSERT INTO ai_reply_drafts (chat_id, source_message_id, draft_text)
+       VALUES ($1, $2, $3)
+       RETURNING id, chat_id AS "chatId", draft_text AS "draftText", status, created_at AS "createdAt"`,
+      [chatId, sourceMessageId, draftText],
+    );
+    return result.rows[0];
+  }
+
+  async listDrafts(status = "pending"): Promise<Array<{ id: string; chatId: string; draftText: string; status: string; createdAt: string }>> {
+    if (!this.pool) return [];
+    const result = await this.pool.query(
+      `SELECT id, chat_id AS "chatId", draft_text AS "draftText", status, created_at AS "createdAt"
+       FROM ai_reply_drafts WHERE status = $1 ORDER BY created_at DESC LIMIT 50`,
+      [status],
+    );
+    return result.rows;
+  }
+
+  async reviewDraft(id: string, status: "approved" | "rejected"): Promise<boolean> {
+    if (!this.pool) throw new Error("PostgreSQL persistence is not configured.");
+    const result = await this.pool.query(
+      `UPDATE ai_reply_drafts SET status = $2, reviewed_at = NOW()
+       WHERE id = $1 AND status = 'pending' RETURNING id`,
+      [id, status],
+    );
+    return result.rowCount === 1;
   }
 
   async close(): Promise<void> {
