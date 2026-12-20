@@ -133,10 +133,22 @@ export class MessageStore {
 
   async markDraftSent(id: string, messageId: string): Promise<void> {
     if (!this.pool) throw new Error("PostgreSQL persistence is not configured.");
-    await this.pool.query(
-      "UPDATE ai_reply_drafts SET status = 'sent', sent_message_id = $2 WHERE id = $1 AND status = 'sending'",
+    const draft = await this.pool.query(
+      `UPDATE ai_reply_drafts SET status = 'sent', sent_message_id = $2
+       WHERE id = $1 AND status = 'sending'
+       RETURNING chat_id, draft_text`,
       [id, messageId],
     );
+    const row = draft.rows[0] as { chat_id: string; draft_text: string } | undefined;
+    if (row) {
+      await this.pool.query(
+        `INSERT INTO whatsapp_messages
+          (chat_id, message_id, sender_id, body, direction, occurred_at)
+         VALUES ($1, $2, 'me', $3, 'outbound', NOW())
+         ON CONFLICT (chat_id, message_id) DO NOTHING`,
+        [row.chat_id, messageId, row.draft_text],
+      );
+    }
   }
 
   async markDraftFailed(id: string): Promise<void> {
