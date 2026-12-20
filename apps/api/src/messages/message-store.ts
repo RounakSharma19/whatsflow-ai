@@ -41,6 +41,15 @@ export class MessageStore {
       )
     `);
     await this.pool.query(
+      "ALTER TABLE ai_reply_drafts DROP CONSTRAINT IF EXISTS ai_reply_drafts_status_check",
+    );
+    await this.pool.query(
+      "ALTER TABLE ai_reply_drafts ADD CONSTRAINT ai_reply_drafts_status_check CHECK (status IN ('pending', 'approved', 'rejected', 'sending', 'sent', 'failed'))",
+    );
+    await this.pool.query(
+      "ALTER TABLE ai_reply_drafts ADD COLUMN IF NOT EXISTS sent_message_id TEXT",
+    );
+    await this.pool.query(
       "CREATE INDEX IF NOT EXISTS ai_reply_drafts_status_created_idx ON ai_reply_drafts (status, created_at DESC)",
     );
   }
@@ -109,6 +118,33 @@ export class MessageStore {
       [id, status],
     );
     return result.rowCount === 1;
+  }
+
+  async claimApprovedDraft(id: string): Promise<{ chatId: string; draftText: string } | null> {
+    if (!this.pool) throw new Error("PostgreSQL persistence is not configured.");
+    const result = await this.pool.query(
+      `UPDATE ai_reply_drafts SET status = 'sending'
+       WHERE id = $1 AND status = 'approved'
+       RETURNING chat_id AS "chatId", draft_text AS "draftText"`,
+      [id],
+    );
+    return result.rows[0] ?? null;
+  }
+
+  async markDraftSent(id: string, messageId: string): Promise<void> {
+    if (!this.pool) throw new Error("PostgreSQL persistence is not configured.");
+    await this.pool.query(
+      "UPDATE ai_reply_drafts SET status = 'sent', sent_message_id = $2 WHERE id = $1 AND status = 'sending'",
+      [id, messageId],
+    );
+  }
+
+  async markDraftFailed(id: string): Promise<void> {
+    if (!this.pool) throw new Error("PostgreSQL persistence is not configured.");
+    await this.pool.query(
+      "UPDATE ai_reply_drafts SET status = 'failed' WHERE id = $1 AND status = 'sending'",
+      [id],
+    );
   }
 
   async close(): Promise<void> {
