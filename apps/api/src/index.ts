@@ -200,32 +200,11 @@ app.post("/whatsapp/disconnect", async (_request, reply) => {
   return reply.code(200).send({ status: "disconnected" });
 });
 
-app.post<{ Body: { chatId: string; text: string; approved?: boolean } }>(
-  "/whatsapp/messages",
-  async (request, reply) => {
-    const { chatId, text, approved = false } = request.body ?? {};
-
-    if (!chatId || !text || typeof chatId !== "string" || typeof text !== "string") {
-      return reply.code(400).send({ error: "chatId and text are required." });
-    }
-
-    if (text.length > 4_000) {
-      return reply.code(400).send({ error: "Message exceeds the 4000 character limit." });
-    }
-
-    try {
-      const result = await whatsapp.sendMessage({
-        chatId,
-        text,
-        requiresApproval: !approved,
-      });
-      return reply.code(202).send(result);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Message could not be sent.";
-      return reply.code(403).send({ error: message });
-    }
-  },
-);
+app.post("/whatsapp/messages", async (_request, reply) => {
+  return reply.code(410).send({
+    error: "Direct message sending is disabled. Use the approved-draft review and send flow.",
+  });
+});
 
 const shutdown = async () => {
   await whatsapp.disconnect();
