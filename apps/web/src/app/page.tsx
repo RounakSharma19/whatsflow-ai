@@ -10,12 +10,24 @@ type ConnectionState = {
   lastError?: string;
 };
 
+type ReplyDraft = {
+  id: string;
+  chatId: string;
+  draftText: string;
+  status: "pending" | "approved" | "rejected";
+  createdAt: string;
+};
+
 const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:4000";
 
 export default function HomePage() {
   const [state, setState] = useState<ConnectionState>({ connected: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [chatId, setChatId] = useState("");
+  const [drafts, setDrafts] = useState<ReplyDraft[]>([]);
+  const [draftBusy, setDraftBusy] = useState(false);
+  const [draftMessage, setDraftMessage] = useState("");
 
   const refresh = useCallback(async () => {
     try {
@@ -28,11 +40,67 @@ export default function HomePage() {
     }
   }, []);
 
+
+  const loadDrafts = useCallback(async () => {
+    try {
+      const response = await fetch(`${API}/ai/drafts?status=pending`, { cache: "no-store" });
+      if (!response.ok) return;
+      const data = (await response.json()) as { drafts: ReplyDraft[] };
+      setDrafts(data.drafts);
+    } catch {
+      // Draft review remains unavailable until the API and PostgreSQL are running.
+    }
+  }, []);
+
+  const generateDraft = async () => {
+    setDraftBusy(true);
+    setDraftMessage("");
+    try {
+      const response = await fetch(`${API}/ai/drafts`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ chatId: chatId.trim() }),
+      });
+      const data = (await response.json()) as { error?: string; draft?: ReplyDraft };
+      if (!response.ok) throw new Error(data.error ?? "Could not generate an AI draft.");
+      setDraftMessage("Draft created. Review it below before taking any action.");
+      await loadDrafts();
+    } catch (cause) {
+      setDraftMessage(cause instanceof Error ? cause.message : "Draft generation failed.");
+    } finally {
+      setDraftBusy(false);
+    }
+  };
+
+  const reviewDraft = async (id: string, status: "approved" | "rejected") => {
+    setDraftBusy(true);
+    setDraftMessage("");
+    try {
+      const response = await fetch(`${API}/ai/drafts/${id}/review`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      const data = (await response.json()) as { error?: string; message?: string };
+      if (!response.ok) throw new Error(data.error ?? "Could not save review.");
+      setDraftMessage(data.message ?? "Review saved. Nothing was sent.");
+      await loadDrafts();
+    } catch (cause) {
+      setDraftMessage(cause instanceof Error ? cause.message : "Review failed.");
+    } finally {
+      setDraftBusy(false);
+    }
+  };
+
   useEffect(() => {
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 2_000);
+    void loadDrafts();
+    const timer = window.setInterval(() => {
+      void refresh();
+      void loadDrafts();
+    }, 5_000);
     return () => window.clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, loadDrafts]);
 
   const connect = async () => {
     setBusy(true);
@@ -123,6 +191,45 @@ export default function HomePage() {
 
         {state.lastError && <p className="error">{state.lastError}</p>}
         {error && <p className="error">{error}</p>}
+      </section>
+
+
+      <section className="connection-card ai-review">
+        <div className="card-heading">
+          <div>
+            <p className="eyebrow">LOCAL AI · HUMAN IN THE LOOP</p>
+            <h2>AI reply drafts</h2>
+          </div>
+          <span className="local-tag">OLLAMA</span>
+        </div>
+        <p className="intro">Generate a suggested reply from a stored conversation. Only contacts in your allowlist can be used. Drafts are never sent automatically.</p>
+        <div className="draft-generator">
+          <input
+            aria-label="WhatsApp chat ID"
+            value={chatId}
+            onChange={(event) => setChatId(event.target.value)}
+            placeholder="WhatsApp JID, e.g. 491701234567@s.whatsapp.net"
+          />
+          <button className="primary-button" disabled={draftBusy || !chatId.trim()} onClick={generateDraft}>
+            {draftBusy ? "Working…" : "Generate draft"}
+          </button>
+        </div>
+        {draftMessage && <p className="draft-feedback">{draftMessage}</p>}
+        <div className="draft-list">
+          {drafts.length === 0 ? (
+            <p className="empty-drafts">No pending drafts. Generate one after messages have been saved.</p>
+          ) : drafts.map((draft) => (
+            <article className="draft-item" key={draft.id}>
+              <div className="draft-meta"><strong>{draft.chatId}</strong><small>{new Date(draft.createdAt).toLocaleString()}</small></div>
+              <p>{draft.draftText}</p>
+              <div className="draft-actions">
+                <button className="secondary-button" disabled={draftBusy} onClick={() => reviewDraft(draft.id, "rejected")}>Reject</button>
+                <button className="primary-button" disabled={draftBusy} onClick={() => reviewDraft(draft.id, "approved")}>Approve draft</button>
+              </div>
+            </article>
+          ))}
+        </div>
+        <p className="qr-warning">Approving records your review only. Sending is deliberately not connected to this control and remains disabled.</p>
       </section>
 
       <section className="notice">
