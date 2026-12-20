@@ -21,10 +21,18 @@ CREATE TABLE IF NOT EXISTS ai_reply_drafts (
   source_message_id TEXT,
   draft_text TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending'
-    CHECK (status IN ('pending', 'approved', 'rejected')),
+    CHECK (status IN ('pending', 'approved', 'rejected', 'sending', 'sent', 'failed')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  reviewed_at TIMESTAMPTZ
+  reviewed_at TIMESTAMPTZ,
+  sent_message_id TEXT
 );
 
 CREATE INDEX IF NOT EXISTS ai_reply_drafts_status_created_idx
   ON ai_reply_drafts (status, created_at DESC);
+
+-- Upgrade existing installations created before explicit send review states.
+ALTER TABLE ai_reply_drafts DROP CONSTRAINT IF EXISTS ai_reply_drafts_status_check;
+ALTER TABLE ai_reply_drafts
+  ADD CONSTRAINT ai_reply_drafts_status_check
+  CHECK (status IN ('pending', 'approved', 'rejected', 'sending', 'sent', 'failed'));
+ALTER TABLE ai_reply_drafts ADD COLUMN IF NOT EXISTS sent_message_id TEXT;
