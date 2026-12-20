@@ -10,6 +10,16 @@ type ConnectionState = {
   lastError?: string;
 };
 
+type ManagedContact = {
+  chatId: string;
+  displayName: string;
+  consentGranted: boolean;
+  aiRepliesEnabled: boolean;
+  automationEnabled: boolean;
+  lastMessageAt: string | null;
+  lastMessagePreview: string | null;
+};
+
 type ReplyDraft = {
   id: string;
   chatId: string;
@@ -29,6 +39,10 @@ export default function HomePage() {
   const [approvedDrafts, setApprovedDrafts] = useState<ReplyDraft[]>([]);
   const [draftBusy, setDraftBusy] = useState(false);
   const [draftMessage, setDraftMessage] = useState("");
+  const [contacts, setContacts] = useState<ManagedContact[]>([]);
+  const [contactSearch, setContactSearch] = useState("");
+  const [contactMessage, setContactMessage] = useState("");
+  const [contactBusy, setContactBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -57,6 +71,47 @@ export default function HomePage() {
       // Draft review remains unavailable until the API and PostgreSQL are running.
     }
   }, []);
+
+  const loadContacts = useCallback(async () => {
+    try {
+      const response = await fetch(`${API}/contacts?search=${encodeURIComponent(contactSearch)}`, { cache: "no-store" });
+      if (!response.ok) return;
+      const data = (await response.json()) as { contacts: ManagedContact[] };
+      setContacts(data.contacts);
+    } catch {
+      // Contact management requires the local API and PostgreSQL.
+    }
+  }, [contactSearch]);
+
+  const saveContact = async (contact: ManagedContact, changes: Partial<ManagedContact>) => {
+    const next = { ...contact, ...changes };
+    if ((next.aiRepliesEnabled || next.automationEnabled) && !next.consentGranted) {
+      setContactMessage("Record consent before enabling AI replies or automation.");
+      return;
+    }
+    setContactBusy(true);
+    setContactMessage("");
+    try {
+      const response = await fetch(`${API}/contacts/${encodeURIComponent(contact.chatId)}/permissions`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          displayName: next.displayName,
+          consentGranted: next.consentGranted,
+          aiRepliesEnabled: next.aiRepliesEnabled,
+          automationEnabled: next.automationEnabled,
+        }),
+      });
+      const data = (await response.json()) as { error?: string; message?: string };
+      if (!response.ok) throw new Error(data.error ?? "Could not save contact permissions.");
+      setContactMessage(data.message ?? "Contact permissions saved.");
+      await loadContacts();
+    } catch (cause) {
+      setContactMessage(cause instanceof Error ? cause.message : "Could not save contact permissions.");
+    } finally {
+      setContactBusy(false);
+    }
+  };
 
   const generateDraft = async () => {
     setDraftBusy(true);
@@ -120,12 +175,14 @@ export default function HomePage() {
   useEffect(() => {
     void refresh();
     void loadDrafts();
+    void loadContacts();
     const timer = window.setInterval(() => {
       void refresh();
       void loadDrafts();
+      void loadContacts();
     }, 5_000);
     return () => window.clearInterval(timer);
-  }, [refresh, loadDrafts]);
+  }, [refresh, loadDrafts, loadContacts]);
 
   const connect = async () => {
     setBusy(true);
@@ -218,6 +275,40 @@ export default function HomePage() {
         {error && <p className="error">{error}</p>}
       </section>
 
+
+      <section className="connection-card contact-manager">
+        <div className="card-heading">
+          <div>
+            <p className="eyebrow">CONSENT · CONTACT ACCESS</p>
+            <h2>Contact management</h2>
+          </div>
+          <span className="local-tag">DISABLED BY DEFAULT</span>
+        </div>
+        <p className="intro">Contacts appear after they message this account. A new contact has no permissions. Only record consent after you have actually obtained it. The environment allowlist remains an additional requirement for AI drafts and sending.</p>
+        <div className="contact-tools">
+          <input aria-label="Search contacts" value={contactSearch} onChange={(event) => setContactSearch(event.target.value)} placeholder="Search by WhatsApp JID or display name" />
+          <button className="secondary-button" disabled={contactBusy} onClick={() => void loadContacts()}>Refresh contacts</button>
+        </div>
+        {contactMessage && <p className="draft-feedback" role="status">{contactMessage}</p>}
+        <div className="contact-list">
+          {contacts.length === 0 ? (
+            <p className="empty-drafts">No contacts found yet. Contacts are discovered from incoming one-to-one messages.</p>
+          ) : contacts.map((contact) => (
+            <article className="contact-item" key={contact.chatId}>
+              <div className="contact-title">
+                <strong>{contact.displayName || contact.chatId}</strong>
+                <small>{contact.chatId}</small>
+              </div>
+              {contact.lastMessagePreview && <p className="contact-preview">Latest: {contact.lastMessagePreview}</p>}
+              <div className="permission-list">
+                <label><input type="checkbox" checked={contact.consentGranted} disabled={contactBusy} onChange={(event) => void saveContact(contact, { consentGranted: event.target.checked, ...(event.target.checked ? {} : { aiRepliesEnabled: false, automationEnabled: false }) })} /><span>Consent recorded</span></label>
+                <label><input type="checkbox" checked={contact.aiRepliesEnabled} disabled={contactBusy || !contact.consentGranted} onChange={(event) => void saveContact(contact, { aiRepliesEnabled: event.target.checked })} /><span>AI replies</span></label>
+                <label><input type="checkbox" checked={contact.automationEnabled} disabled={contactBusy || !contact.consentGranted} onChange={(event) => void saveContact(contact, { automationEnabled: event.target.checked })} /><span>Automation permission (future)</span></label>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
 
       <section className="connection-card ai-review">
         <div className="card-heading">
