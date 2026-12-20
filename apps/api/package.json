@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "pnpm --filter @whatsflow/core build",
+    "prebuild": "pnpm --filter @whatsflow/core build",
+    "pretypecheck": "pnpm --filter @whatsflow/core build",
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
