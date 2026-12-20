@@ -19,5 +19,7 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: pnpm install --no-frozen-lockfile
-      - name: Typecheck workspace
-        run: pnpm --filter @whatsflow/core typecheck && pnpm --filter @whatsflow/api typecheck
+      - name: Build shared contracts
+        run: pnpm --filter @whatsflow/core build
+      - name: Typecheck API and dashboard
+        run: pnpm --filter @whatsflow/api typecheck && pnpm --filter @whatsflow/web typecheck
