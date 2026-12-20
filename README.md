@@ -1,0 +1,102 @@
+# WhatsFlow AI
+
+Self-hosted WhatsApp automation workspace for **personal-account experiments**, with AI-assisted replies, scheduled messaging, and event-driven workflows.
+
+> **Important:** Personal WhatsApp connectivity through WhatsApp Web protocol libraries is unofficial and may break or lead to account restrictions. This project keeps the transport behind an adapter. Use only with contacts who expect and consent to automated messages. Do not use for spam, unsolicited bulk messaging, or group blasts. The official WhatsApp Business Platform is the supported route for production business messaging.
+
+## Project goals
+
+- Connect a personal WhatsApp session through a replaceable transport adapter.
+- Receive and normalize incoming messages.
+- Generate AI reply suggestions locally with Ollama.
+- Require explicit approval by default before sending AI-generated replies.
+- Schedule one-to-one messages with timezone-aware execution.
+- Build workflows from message triggers, conditions, and actions.
+- Run locally with Docker Compose and deploy the same services to a private cloud host.
+
+## Architecture
+
+```text
+WhatsApp Web session
+        |
+  Transport adapter
+        |
+    API (Fastify) ---- Dashboard (Next.js)
+        |                    |
+        +---- PostgreSQL ----+
+        |
+    Redis / BullMQ
+        |
+   Background worker
+     /           \
+Scheduler     Workflow engine
+        |
+  AI service (Ollama)
+```
+
+The WhatsApp transport, AI provider, and job execution are isolated behind interfaces so they can be replaced without changing business logic.
+
+## Repository layout
+
+```text
+apps/
+  api/          Fastify HTTP API
+  web/          Next.js dashboard
+  worker/       BullMQ worker and scheduled jobs
+packages/
+  core/         Shared domain types and interfaces
+infra/          Docker Compose and local infrastructure
+.github/        CI workflow
+```
+
+## Prerequisites
+
+- Node.js 22+
+- pnpm 9+
+- Docker Desktop / Docker Engine with Compose
+- Ollama (optional for local AI)
+- A dedicated test account/session is recommended; do not expose session credentials.
+
+## Quick start
+
+```bash
+corepack enable
+pnpm install
+cp .env.example .env
+docker compose -f infra/docker-compose.yml up -d
+pnpm dev
+```
+
+The commands above establish the workspace and infrastructure. Application packages are being implemented incrementally; API, dashboard, and worker endpoints will be documented as each service lands.
+
+## Environment
+
+See [.env.example](.env.example). Never commit real credentials, QR payloads, session files, database passwords, API keys, or encryption keys.
+
+## Development principles
+
+1. **Safe by default:** outbound sends are disabled until explicit approval is enabled in the UI.
+2. **Allowlist first:** only explicitly permitted contacts may trigger automated replies.
+3. **Idempotency:** inbound event IDs and scheduled job IDs must prevent duplicate actions.
+4. **Privacy:** keep message content and session material local; redact sensitive values from logs.
+5. **Reliability:** reconnect with backoff, persist jobs, and expose health checks.
+6. **Replaceable integrations:** WhatsApp, LLM, queue, and persistence adapters have clear contracts.
+
+## Roadmap
+
+- [x] Monorepo and development conventions
+- [x] Local PostgreSQL + Redis Compose setup
+- [x] CI baseline
+- [ ] Shared domain contracts and config validation
+- [ ] API health endpoint and persistence layer
+- [ ] WhatsApp adapter and QR pairing flow
+- [ ] Inbound message pipeline
+- [ ] AI draft replies with Ollama
+- [ ] Contact allowlist and approval workflow
+- [ ] Timezone-aware scheduling
+- [ ] Trigger-condition-action workflow engine
+- [ ] Dashboard and deployment hardening
+
+## License
+
+MIT. See [LICENSE](LICENSE).
