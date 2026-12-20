@@ -1,0 +1,45 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+
+:root{color-scheme:dark;--bg:#0b100f;--panel:#121a17;--panel2:#17221d;--line:#26362e;--text:#edf5ef;--muted:#9aaca1;--green:#25d366;--green2:#9af0b8;--danger:#ff9b9b}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif}
+body{background-image:radial-gradient(ellipse at 75% 0%,rgba(37,211,102,.10),transparent 38%),radial-gradient(ellipse at 0% 50%,rgba(37,211,102,.045),transparent 36%)}
+button{font:inherit;cursor:pointer}
+button:disabled{opacity:.55;cursor:not-allowed}
+.shell{max-width:1080px;margin:0 auto;padding:28px 28px 22px}
+.topbar{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:20px}
+.brand{display:flex;align-items:center;gap:10px;color:var(--text);font-family:'Space Grotesk',sans-serif;font-size:19px;font-weight:700;text-decoration:none}
+.brand>span:last-child{color:var(--green)}
+.brand-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:var(--green);color:#082012;font-weight:700}
+.local-tag,.eyebrow{font-size:10px;letter-spacing:.16em;font-weight:700;color:var(--green2)}
+.local-tag{border:1px solid #345342;border-radius:99px;padding:8px 11px}
+.hero{padding:62px 0 34px;max-width:680px}
+.hero h1{font-family:'Space Grotesk',sans-serif;font-size:clamp(38px,6vw,64px);line-height:1.04;letter-spacing:-.055em;margin:15px 0}
+.hero h1 span{color:var(--green2)}
+.intro{max-width:560px;color:var(--muted);font-size:16px;line-height:1.7}
+.connection-card{border:1px solid var(--line);border-radius:22px;background:linear-gradient(145deg,rgba(23,34,29,.97),rgba(15,23,19,.98));padding:28px;box-shadow:0 24px 80px rgba(0,0,0,.2)}
+.card-heading{display:flex;align-items:center;justify-content:space-between;gap:20px;border-bottom:1px solid var(--line);padding-bottom:22px}
+.card-heading h2{font-family:'Space Grotesk',sans-serif;font-size:23px;margin:7px 0 0}
+.status{display:flex;align-items:center;gap:8px;border-radius:99px;padding:8px 12px;font-size:12px;font-weight:600}
+.status i{width:7px;height:7px;border-radius:50%;background:currentColor}
+.online{background:#123a25;color:#75e99d}.offline{background:#2b302d;color:#b9c5bd}
+.start-state,.connected-state{text-align:center;padding:46px 16px 38px;max-width:480px;margin:auto}
+.phone-icon,.success-icon{display:grid;place-items:center;width:64px;height:64px;margin:0 auto 20px;border-radius:20px;background:#183c29;color:var(--green);font-size:35px}
+.success-icon{font-size:30px}
+.start-state h3,.connected-state h3,.pairing-copy h3{font-family:'Space Grotesk',sans-serif;font-size:22px;margin:0 0 9px}
+.start-state p,.connected-state p{color:var(--muted);line-height:1.65;margin:0 auto 24px}
+.primary-button,.secondary-button{border:0;border-radius:10px;padding:13px 20px;font-weight:700}
+.primary-button{background:var(--green);color:#082012}.primary-button:hover{background:#48e783}
+.secondary-button{background:#27352d;color:var(--text);margin-top:24px}
+.pairing-state{display:flex;align-items:center;justify-content:center;gap:48px;padding:38px 12px}
+.qr-frame{background:#fff;padding:13px;border-radius:14px;flex-shrink:0}
+.pairing-copy{max-width:380px}
+.pairing-copy ol{padding-left:20px;color:var(--muted);line-height:2}
+.pairing-copy strong{color:var(--text)}
+.qr-warning{font-size:12px;line-height:1.6;color:#e5c27b;background:#342b19;padding:11px 13px;border-radius:9px}
+.connected-state small{color:var(--muted)}
+.error{color:var(--danger);background:#351d20;border:1px solid #603237;padding:12px 14px;border-radius:9px}
+.notice{margin:20px 0 0;border:1px solid #354633;background:#141e17;border-radius:14px;padding:18px 20px}
+.notice strong{color:var(--green2);font-size:13px}.notice p{margin:7px 0 0;color:var(--muted);font-size:13px;line-height:1.65}
+footer{padding:28px 0 5px;text-align:center;color:#718178;font-size:12px}footer span{padding:0 6px;color:var(--green)}
+@media(max-width:650px){.shell{padding:18px 16px}.hero{padding:44px 0 26px}.connection-card{padding:19px}.card-heading{align-items:flex-start;flex-direction:column}.pairing-state{flex-direction:column;gap:24px;text-align:center}.pairing-copy ol{text-align:left}.local-tag{font-size:8px}.qr-frame svg{width:200px;height:200px}}
