@@ -12,6 +12,7 @@ export const config = {
   port: numberFromEnv(process.env.API_PORT, 4000),
   logLevel: process.env.LOG_LEVEL ?? "info",
   sessionDir: process.env.WHATSAPP_SESSION_DIR ?? "./data/whatsapp-session",
+  databaseUrl: process.env.DATABASE_URL,
   sendEnabled: process.env.WHATSAPP_SEND_ENABLED === "true",
   allowedOrigins: (process.env.WEB_ORIGIN ?? "http://localhost:3000")
     .split(",")
