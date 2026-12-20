@@ -26,6 +26,7 @@ export default function HomePage() {
   const [error, setError] = useState("");
   const [chatId, setChatId] = useState("");
   const [drafts, setDrafts] = useState<ReplyDraft[]>([]);
+  const [approvedDrafts, setApprovedDrafts] = useState<ReplyDraft[]>([]);
   const [draftBusy, setDraftBusy] = useState(false);
   const [draftMessage, setDraftMessage] = useState("");
 
@@ -47,6 +48,11 @@ export default function HomePage() {
       if (!response.ok) return;
       const data = (await response.json()) as { drafts: ReplyDraft[] };
       setDrafts(data.drafts);
+      const approvedResponse = await fetch(`${API}/ai/drafts?status=approved`, { cache: "no-store" });
+      if (approvedResponse.ok) {
+        const approvedData = (await approvedResponse.json()) as { drafts: ReplyDraft[] };
+        setApprovedDrafts(approvedData.drafts);
+      }
     } catch {
       // Draft review remains unavailable until the API and PostgreSQL are running.
     }
@@ -87,6 +93,25 @@ export default function HomePage() {
       await loadDrafts();
     } catch (cause) {
       setDraftMessage(cause instanceof Error ? cause.message : "Review failed.");
+    } finally {
+      setDraftBusy(false);
+    }
+  };
+
+
+  const sendApprovedDraft = async (id: string) => {
+    if (!window.confirm("Send this approved reply to the WhatsApp contact? This action cannot be undone.")) return;
+    setDraftBusy(true);
+    setDraftMessage("");
+    try {
+      const response = await fetch(`${API}/ai/drafts/${id}/send`, { method: "POST" });
+      const data = (await response.json()) as { error?: string; messageId?: string };
+      if (!response.ok) throw new Error(data.error ?? "Could not send approved reply.");
+      setDraftMessage(`WhatsApp accepted the message. Message ID: ${data.messageId ?? "received"}`);
+      await loadDrafts();
+    } catch (cause) {
+      setDraftMessage(cause instanceof Error ? cause.message : "Sending failed.");
+      await loadDrafts();
     } finally {
       setDraftBusy(false);
     }
@@ -229,7 +254,21 @@ export default function HomePage() {
             </article>
           ))}
         </div>
-        <p className="qr-warning">Approving records your review only. Sending is deliberately not connected to this control and remains disabled.</p>
+        <div className="approved-drafts">
+          <h3>Approved · ready to send</h3>
+          {approvedDrafts.length === 0 ? (
+            <p className="empty-drafts">No approved drafts waiting to send.</p>
+          ) : approvedDrafts.map((draft) => (
+            <article className="draft-item" key={draft.id}>
+              <div className="draft-meta"><strong>{draft.chatId}</strong><small>Approved · {new Date(draft.createdAt).toLocaleString()}</small></div>
+              <p>{draft.draftText}</p>
+              <div className="draft-actions">
+                <button className="primary-button" disabled={draftBusy} onClick={() => sendApprovedDraft(draft.id)}>Send approved reply</button>
+              </div>
+            </article>
+          ))}
+        </div>
+        <p className="qr-warning">Approval and sending are separate actions. Sending requires WHATSAPP_SEND_ENABLED=true, an allowlisted recipient, and an active WhatsApp connection. The send action asks for confirmation.</p>
       </section>
 
       <section className="notice">
