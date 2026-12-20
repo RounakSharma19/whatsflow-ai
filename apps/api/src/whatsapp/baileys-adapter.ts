@@ -89,10 +89,12 @@ export class BaileysAdapter implements WhatsAppAdapter {
         const loggedOut = statusCode === DisconnectReason.loggedOut;
 
         this.socket = null;
-        this.status = {
-          connected: false,
-          lastError: loggedOut ? "WhatsApp session logged out. Clear the session and pair again." : "Connection closed.",
-        };
+        this.status = this.manuallyDisconnected
+          ? { connected: false }
+          : {
+              connected: false,
+              lastError: loggedOut ? "WhatsApp session logged out. Clear the session and pair again." : "Connection closed.",
+            };
         this.emitStatus();
 
         if (!loggedOut && !this.manuallyDisconnected) {
