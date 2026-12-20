@@ -181,6 +181,27 @@ export class MessageStore {
     return result.rows;
   }
 
+  async listDraftsForChat(chatId: string): Promise<Array<{
+    id: string;
+    chatId: string;
+    draftText: string;
+    status: string;
+    createdAt: string;
+    reviewedAt: string | null;
+  }>> {
+    if (!this.pool) return [];
+    const result = await this.pool.query(
+      `SELECT id, chat_id AS "chatId", draft_text AS "draftText",
+              status, created_at AS "createdAt", reviewed_at AS "reviewedAt"
+       FROM ai_reply_drafts
+       WHERE chat_id = $1
+       ORDER BY created_at DESC
+       LIMIT 100`,
+      [chatId],
+    );
+    return result.rows;
+  }
+
   async createDraft(chatId: string, sourceMessageId: string | null, draftText: string): Promise<{ id: string; chatId: string; draftText: string; status: string; createdAt: string }> {
     if (!this.pool) throw new Error("PostgreSQL persistence is not configured.");
     const result = await this.pool.query(
