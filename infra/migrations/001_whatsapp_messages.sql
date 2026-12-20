@@ -1,4 +1,4 @@
--- WhatsFlow AI: inbound message persistence
+-- WhatsFlow AI: inbound messages and AI reply drafts
 -- Apply with: psql "$DATABASE_URL" -f infra/migrations/001_whatsapp_messages.sql
 
 CREATE TABLE IF NOT EXISTS whatsapp_messages (
@@ -14,3 +14,17 @@ CREATE TABLE IF NOT EXISTS whatsapp_messages (
 
 CREATE INDEX IF NOT EXISTS whatsapp_messages_chat_time_idx
   ON whatsapp_messages (chat_id, occurred_at DESC);
+
+CREATE TABLE IF NOT EXISTS ai_reply_drafts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  chat_id TEXT NOT NULL,
+  source_message_id TEXT,
+  draft_text TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'approved', 'rejected')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  reviewed_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS ai_reply_drafts_status_created_idx
+  ON ai_reply_drafts (status, created_at DESC);
