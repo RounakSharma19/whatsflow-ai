@@ -67,7 +67,13 @@ docker compose -f infra/docker-compose.yml up -d
 pnpm dev
 ```
 
-The commands above establish the workspace and infrastructure. Application packages are being implemented incrementally; API, dashboard, and worker endpoints will be documented as each service lands.
+The API and QR-pairing dashboard are now available:
+
+- Dashboard: http://localhost:3000
+- API health: http://127.0.0.1:4000/health
+- WhatsApp status: http://127.0.0.1:4000/whatsapp/status
+
+The first startup builds the shared core package automatically. Start with `pnpm dev` after installing dependencies and copying the environment file. Docker services are needed for the upcoming persistence and queue milestones, but not for the initial QR-pairing flow.
 
 ## Environment
 
@@ -89,8 +95,9 @@ See [.env.example](.env.example). Never commit real credentials, QR payloads, se
 - [x] CI baseline
 - [ ] Shared domain contracts and config validation
 - [ ] API health endpoint and persistence layer
-- [ ] WhatsApp adapter and QR pairing flow
-- [ ] Inbound message pipeline
+- [x] WhatsApp adapter and QR pairing flow
+- [x] Initial inbound message event handling
+- [ ] Persist and deduplicate inbound messages
 - [ ] AI draft replies with Ollama
 - [ ] Contact allowlist and approval workflow
 - [ ] Timezone-aware scheduling
