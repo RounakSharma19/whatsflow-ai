@@ -45,7 +45,7 @@ whatsapp.onStatus((status) => {
 
 await app.register(cors, {
   origin: config.allowedOrigins,
-  methods: ["GET", "POST"],
+  methods: ["GET", "POST", "PATCH"],
 });
 
 app.get("/health", async () => ({
@@ -64,7 +64,7 @@ app.get("/ai/drafts", async (request, reply) => {
   }
   const query = request.query as { status?: string };
   const status = query.status ?? "pending";
-  if (!["pending", "approved", "rejected"].includes(status)) {
+  if (!["pending", "approved", "rejected", "sending", "sent", "failed"].includes(status)) {
     return reply.code(400).send({ error: "status must be pending, approved, or rejected." });
   }
   return { drafts: await messageStore.listDrafts(status) };
@@ -128,6 +128,43 @@ app.patch<{ Params: { id: string }; Body: { status: "approved" | "rejected" } }>
   },
 );
 
+
+
+app.post<{ Params: { id: string } }>("/ai/drafts/:id/send", async (request, reply) => {
+  const { id } = request.params;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+    return reply.code(400).send({ error: "A valid draft ID is required." });
+  }
+  if (!config.sendEnabled) {
+    return reply.code(403).send({ error: "Outbound sending is disabled. Set WHATSAPP_SEND_ENABLED=true only after reviewing the risks." });
+  }
+  if (!messageStore.enabled) {
+    return reply.code(503).send({ error: "PostgreSQL persistence is required to send approved drafts." });
+  }
+
+  const claimed = await messageStore.claimApprovedDraft(id);
+  if (!claimed) {
+    return reply.code(409).send({ error: "Only an approved, unsent draft can be sent. It may already have been sent or another request is processing it." });
+  }
+  if (!config.allowedContacts.includes(claimed.chatId)) {
+    await messageStore.markDraftFailed(id);
+    return reply.code(403).send({ error: "Recipient is no longer allowlisted. Draft was not sent." });
+  }
+
+  try {
+    const result = await whatsapp.sendMessage({
+      chatId: claimed.chatId,
+      text: claimed.draftText,
+      requiresApproval: false,
+    });
+    await messageStore.markDraftSent(id, result.messageId);
+    return { id, status: "sent", messageId: result.messageId };
+  } catch (error) {
+    await messageStore.markDraftFailed(id);
+    app.log.error({ error, draftId: id }, "Approved WhatsApp draft could not be sent");
+    return reply.code(502).send({ error: error instanceof Error ? error.message : "WhatsApp send failed." });
+  }
+});
 
 app.get<{ Querystring: { chatId?: string; limit?: string } }>(
   "/whatsapp/messages",
