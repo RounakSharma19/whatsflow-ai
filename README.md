@@ -73,7 +73,7 @@ The API and QR-pairing dashboard are now available:
 - API health: http://127.0.0.1:4000/health
 - WhatsApp status: http://127.0.0.1:4000/whatsapp/status
 
-The first startup builds the shared core package automatically. Start with `pnpm dev` after installing dependencies and copying the environment file. Docker services are optional for initial QR pairing. To enable message history, start PostgreSQL with `docker compose -f infra/docker-compose.yml up -d postgres` and set `DATABASE_URL` in `.env`; the API creates the required table and index on startup. Without `DATABASE_URL`, the API still runs but does not retain message history.
+The first startup builds the shared core package automatically. Start with `pnpm dev` after installing dependencies and copying the environment file. Docker services are optional for initial QR pairing. To enable message history, start PostgreSQL with `docker compose -f infra/docker-compose.yml up -d postgres` and set `DATABASE_URL` in `.env`; the API creates the required table and index on startup. Without `DATABASE_URL`, the API still runs but does not retain message history or AI drafts. For local AI, install [Ollama](https://ollama.com), run `ollama pull llama3.2:3b`, and keep the Ollama service running on `http://127.0.0.1:11434`. Add the exact consenting contact JID to `WHATSAPP_ALLOWED_CONTACTS` in `.env`. The dashboard's AI reply drafts panel can then generate a suggestion from the latest stored conversation and let you approve or reject it. Approval records your review only; it does not send a WhatsApp message.
 
 ## Environment
 
@@ -98,11 +98,11 @@ See [.env.example](.env.example). Never commit real credentials, QR payloads, se
 - [x] WhatsApp adapter and QR pairing flow
 - [x] Initial inbound message event handling
 - [x] Persist and deduplicate inbound messages
-- [ ] AI draft replies with Ollama
-- [ ] Contact allowlist and approval workflow
+- [x] Local Ollama AI draft generation and human review queue
+- [x] Allowlist-gated draft generation and approve/reject review (sending remains disabled)
 - [ ] Timezone-aware scheduling
 - [ ] Trigger-condition-action workflow engine
-- [ ] Dashboard and deployment hardening
+- [x] Dashboard AI draft review panel\n- [ ] Dashboard and deployment hardening
 
 ## License
 
