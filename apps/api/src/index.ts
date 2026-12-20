@@ -68,6 +68,26 @@ app.get<{ Querystring: { search?: string } }>("/contacts", async (request, reply
   return { contacts: await messageStore.listContacts(search) };
 });
 
+app.get<{ Params: { chatId: string }; Querystring: { limit?: string } }>(
+  "/contacts/:chatId/conversation",
+  async (request, reply) => {
+    const chatId = request.params.chatId.trim();
+    if (!chatId || chatId.length > 200) {
+      return reply.code(400).send({ error: "A valid chat ID is required." });
+    }
+    if (!messageStore.enabled) {
+      return reply.code(503).send({ error: "Configure DATABASE_URL to view conversations." });
+    }
+    const requestedLimit = Number(request.query.limit ?? 100);
+    const limit = Number.isFinite(requestedLimit) ? requestedLimit : 100;
+    const [messages, drafts] = await Promise.all([
+      messageStore.listRecent(chatId, limit),
+      messageStore.listDraftsForChat(chatId),
+    ]);
+    return { chatId, messages: messages.reverse(), drafts };
+  },
+);
+
 app.put<{ Params: { chatId: string }; Body: {
   displayName?: string;
   consentGranted: boolean;
