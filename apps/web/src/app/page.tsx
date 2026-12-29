@@ -50,6 +50,17 @@ const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:4000";
 
 export default function HomePage() {
   const [state, setState] = useState<ConnectionState>({ connected: false });
+  const [apiToken, setApiToken] = useState("");
+  const [tokenInput, setTokenInput] = useState("");
+  const [authReady, setAuthReady] = useState(false);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [authError, setAuthError] = useState("");
+
+  const apiFetch = useCallback((input: RequestInfo | URL, init: RequestInit = {}) => {
+    const headers = new Headers(init.headers);
+    headers.set("authorization", `Bearer ${apiToken}`);
+    return fetch(input, { ...init, headers });
+  }, [apiToken]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [chatId, setChatId] = useState("");
@@ -69,23 +80,23 @@ export default function HomePage() {
 
   const refresh = useCallback(async () => {
     try {
-      const response = await fetch(`${API}/whatsapp/status`, { cache: "no-store" });
+      const response = await apiFetch(`${API}/whatsapp/status`, { cache: "no-store" });
       if (!response.ok) throw new Error("Could not read connection status.");
       setState((await response.json()) as ConnectionState);
       setError("");
     } catch {
       setError("Cannot reach the WhatsFlow API. Start the API service and try again.");
     }
-  }, []);
+  }, [apiFetch]);
 
 
   const loadDrafts = useCallback(async () => {
     try {
-      const response = await fetch(`${API}/ai/drafts?status=pending`, { cache: "no-store" });
+      const response = await apiFetch(`${API}/ai/drafts?status=pending`, { cache: "no-store" });
       if (!response.ok) return;
       const data = (await response.json()) as { drafts: ReplyDraft[] };
       setDrafts(data.drafts);
-      const approvedResponse = await fetch(`${API}/ai/drafts?status=approved`, { cache: "no-store" });
+      const approvedResponse = await apiFetch(`${API}/ai/drafts?status=approved`, { cache: "no-store" });
       if (approvedResponse.ok) {
         const approvedData = (await approvedResponse.json()) as { drafts: ReplyDraft[] };
         setApprovedDrafts(approvedData.drafts);
@@ -93,35 +104,35 @@ export default function HomePage() {
     } catch {
       // Draft review remains unavailable until the API and PostgreSQL are running.
     }
-  }, []);
+  }, [apiFetch]);
 
   const loadContacts = useCallback(async () => {
     try {
-      const response = await fetch(`${API}/contacts?search=${encodeURIComponent(contactSearch)}`, { cache: "no-store" });
+      const response = await apiFetch(`${API}/contacts?search=${encodeURIComponent(contactSearch)}`, { cache: "no-store" });
       if (!response.ok) return;
       const data = (await response.json()) as { contacts: ManagedContact[] };
       setContacts(data.contacts);
     } catch {
       // Contact management requires the local API and PostgreSQL.
     }
-  }, [contactSearch]);
+  }, [contactSearch, apiFetch]);
 
   const loadConversation = useCallback(async () => {
     if (!selectedChatId) { setConversationMessages([]); setConversationDrafts([]); return; }
     try {
-      const response = await fetch(API + "/contacts/" + encodeURIComponent(selectedChatId) + "/conversation?limit=100", { cache: "no-store" });
+      const response = await apiFetch(API + "/contacts/" + encodeURIComponent(selectedChatId) + "/conversation?limit=100", { cache: "no-store" });
       const data = await response.json() as { error?: string; messages?: ConversationMessage[]; drafts?: ConversationDraft[] };
       if (!response.ok) throw new Error(data.error ?? "Could not load conversation.");
       setConversationMessages(data.messages ?? []);
       setConversationDrafts(data.drafts ?? []);
       setConversationError("");
     } catch (cause) { setConversationError(cause instanceof Error ? cause.message : "Could not load conversation."); }
-  }, [selectedChatId]);
+  }, [selectedChatId, apiFetch]);
 
   const openConversation = async (contact: ManagedContact) => {
     setSelectedChatId(contact.chatId); setChatId(contact.chatId); setConversationBusy(true); setConversationError("");
     try {
-      const response = await fetch(API + "/contacts/" + encodeURIComponent(contact.chatId) + "/conversation?limit=100", { cache: "no-store" });
+      const response = await apiFetch(API + "/contacts/" + encodeURIComponent(contact.chatId) + "/conversation?limit=100", { cache: "no-store" });
       const data = await response.json() as { error?: string; messages?: ConversationMessage[]; drafts?: ConversationDraft[] };
       if (!response.ok) throw new Error(data.error ?? "Could not load conversation.");
       setConversationMessages(data.messages ?? []); setConversationDrafts(data.drafts ?? []);
@@ -138,7 +149,7 @@ export default function HomePage() {
     setContactBusy(true);
     setContactMessage("");
     try {
-      const response = await fetch(`${API}/contacts/${encodeURIComponent(contact.chatId)}/permissions`, {
+      const response = await apiFetch(`${API}/contacts/${encodeURIComponent(contact.chatId)}/permissions`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -163,7 +174,7 @@ export default function HomePage() {
     setDraftBusy(true);
     setDraftMessage("");
     try {
-      const response = await fetch(`${API}/ai/drafts`, {
+      const response = await apiFetch(`${API}/ai/drafts`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ chatId: chatId.trim() }),
@@ -183,7 +194,7 @@ export default function HomePage() {
     setDraftBusy(true);
     setDraftMessage("");
     try {
-      const response = await fetch(`${API}/ai/drafts/${id}/review`, {
+      const response = await apiFetch(`${API}/ai/drafts/${id}/review`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ status }),
@@ -205,7 +216,7 @@ export default function HomePage() {
     setDraftBusy(true);
     setDraftMessage("");
     try {
-      const response = await fetch(`${API}/ai/drafts/${id}/send`, { method: "POST" });
+      const response = await apiFetch(`${API}/ai/drafts/${id}/send`, { method: "POST" });
       const data = (await response.json()) as { error?: string; messageId?: string };
       if (!response.ok) throw new Error(data.error ?? "Could not send approved reply.");
       setDraftMessage(`WhatsApp accepted the message. Message ID: ${data.messageId ?? "received"}`);
@@ -219,6 +230,60 @@ export default function HomePage() {
   };
 
   useEffect(() => {
+    const savedToken = window.sessionStorage.getItem("whatsflow-api-token");
+    if (!savedToken) {
+      setAuthReady(true);
+      return;
+    }
+    void fetch(`${API}/whatsapp/status`, {
+      cache: "no-store",
+      headers: { authorization: `Bearer ${savedToken}` },
+    }).then((response) => {
+      if (!response.ok) throw new Error("Saved API token is invalid.");
+      setApiToken(savedToken);
+      setAuthenticated(true);
+    }).catch(() => {
+      window.sessionStorage.removeItem("whatsflow-api-token");
+      setAuthError("Your saved API token was rejected. Please sign in again.");
+    }).finally(() => setAuthReady(true));
+  }, []);
+
+  const signIn = async (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    const candidate = tokenInput.trim();
+    if (!candidate) return;
+    setAuthError("");
+    try {
+      const response = await fetch(`${API}/whatsapp/status`, {
+        cache: "no-store",
+        headers: { authorization: `Bearer ${candidate}` },
+      });
+      if (!response.ok) throw new Error(response.status === 503
+        ? "API authentication is not configured. Set WHATSFLOW_API_TOKEN in the API .env file."
+        : "The API token was not accepted.");
+      window.sessionStorage.setItem("whatsflow-api-token", candidate);
+      setApiToken(candidate);
+      setAuthenticated(true);
+      setTokenInput("");
+    } catch (cause) {
+      setAuthError(cause instanceof Error ? cause.message : "Could not authenticate with the API.");
+    }
+  };
+
+  const signOut = () => {
+    window.sessionStorage.removeItem("whatsflow-api-token");
+    setApiToken("");
+    setAuthenticated(false);
+    setState({ connected: false });
+    setContacts([]);
+    setDrafts([]);
+    setApprovedDrafts([]);
+    setConversationMessages([]);
+    setConversationDrafts([]);
+  };
+
+  useEffect(() => {
+    if (!authenticated) return;
     void refresh();
     void loadDrafts();
     void loadContacts();
@@ -230,13 +295,13 @@ export default function HomePage() {
       void loadConversation();
     }, 5_000);
     return () => window.clearInterval(timer);
-  }, [refresh, loadDrafts, loadContacts, loadConversation]);
+  }, [authenticated, refresh, loadDrafts, loadContacts, loadConversation]);
 
   const connect = async () => {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(`${API}/whatsapp/connect`, { method: "POST" });
+      const response = await apiFetch(`${API}/whatsapp/connect`, { method: "POST" });
       if (!response.ok) throw new Error("Could not start WhatsApp connection.");
       await refresh();
     } catch (cause) {
@@ -250,7 +315,7 @@ export default function HomePage() {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(`${API}/whatsapp/disconnect`, { method: "POST" });
+      const response = await apiFetch(`${API}/whatsapp/disconnect`, { method: "POST" });
       if (!response.ok) throw new Error("Could not disconnect WhatsApp.");
       await refresh();
     } catch (cause) {
@@ -259,6 +324,30 @@ export default function HomePage() {
       setBusy(false);
     }
   };
+
+  if (!authReady) {
+    return <main className="shell"><section className="connection-card auth-panel"><h1>WhatsFlow AI</h1><p>Checking local API access…</p></section></main>;
+  }
+
+  if (!authenticated) {
+    return (
+      <main className="shell">
+        <header className="topbar"><a className="brand" href="/"> <span className="brand-mark">W</span> WhatsFlow <span>AI</span></a><span className="local-tag">LOCAL CONTROL PANEL</span><button className="secondary-button auth-logout" onClick={signOut}>Lock dashboard</button></header>
+        <section className="connection-card auth-panel">
+          <p className="eyebrow">LOCAL API SECURITY</p>
+          <h1>Unlock your workspace</h1>
+          <p className="intro">Enter the API token configured in your local .env file. The token is kept in this browser tab's session storage.</p>
+          <form onSubmit={signIn} className="auth-form">
+            <label htmlFor="api-token">API token</label>
+            <input id="api-token" type="password" autoComplete="current-password" value={tokenInput} onChange={(event) => setTokenInput(event.target.value)} placeholder="Enter WHATSFLOW_API_TOKEN" />
+            <button className="primary-button" type="submit" disabled={!tokenInput.trim()}>Unlock dashboard</button>
+          </form>
+          {authError && <p className="error" role="alert">{authError}</p>}
+          <p className="qr-warning">Keep the API bound to 127.0.0.1. This local bearer-token gate is not a substitute for hardened remote authentication, HTTPS, or protection against browser XSS.</p>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <main className="shell">
