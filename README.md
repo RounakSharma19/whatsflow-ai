@@ -67,6 +67,8 @@ docker compose -f infra/docker-compose.yml up -d
 pnpm dev
 ```
 
+Before starting the API, set `WHATSFLOW_API_TOKEN` in `.env` to a unique random secret (for example, generate one with `openssl rand -hex 32`). The API leaves `/health` public for readiness checks and requires `Authorization: Bearer <token>` for every other route. The dashboard prompts for this token and keeps it in the current browser tab session; use **Lock dashboard** to clear it. If the token is missing, protected API routes fail closed with HTTP 503. Keep the API bound to `127.0.0.1`; this shared-token gate is intended for local use and is not a complete remote deployment security solution.
+
 The API and QR-pairing dashboard are now available:
 
 - Dashboard: http://localhost:3000
@@ -102,7 +104,8 @@ See [.env.example](.env.example). Never commit real credentials, QR payloads, se
 - [x] Allowlist-gated draft generation and approve/reject review\n- [x] Separate explicit send action for approved drafts (disabled by default)
 - [ ] Timezone-aware scheduling
 - [ ] Trigger-condition-action workflow engine
-- [x] Dashboard AI draft review panel\n- [ ] Dashboard and deployment hardening
+- [x] Dashboard AI draft review panel\n- [x] Local API bearer-token gate and dashboard session lock
+- [ ] Remote deployment hardening (HTTPS, stronger identity/authentication, CSRF and operational controls)
 
 ## License
 
