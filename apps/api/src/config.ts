@@ -9,6 +9,7 @@ const numberFromEnv = (value: string | undefined, fallback: number): number => {
 
 export const config = {
   host: process.env.API_HOST ?? "127.0.0.1",
+  apiToken: process.env.WHATSFLOW_API_TOKEN ?? "",
   port: numberFromEnv(process.env.API_PORT, 4000),
   logLevel: process.env.LOG_LEVEL ?? "info",
   sessionDir: process.env.WHATSAPP_SESSION_DIR ?? "./data/whatsapp-session",
