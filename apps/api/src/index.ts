@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import { createHash, timingSafeEqual } from "node:crypto";
 import cors from "@fastify/cors";
 import { config } from "./config.js";
 import { MessageStore } from "./messages/message-store.js";
@@ -47,6 +48,28 @@ whatsapp.onStatus((status) => {
 await app.register(cors, {
   origin: config.allowedOrigins,
   methods: ["GET", "POST", "PATCH", "PUT"],
+});
+
+app.addHook("preHandler", async (request, reply) => {
+  const pathname = (request.raw.url ?? "/").split("?")[0];
+  if (request.method === "OPTIONS" || pathname === "/health") return;
+
+  if (!config.apiToken) {
+    return reply.code(503).send({
+      error: "API authentication is not configured. Set WHATSFLOW_API_TOKEN and restart the API.",
+    });
+  }
+
+  const authorization = request.headers.authorization ?? "";
+  const suppliedToken = authorization.startsWith("Bearer ")
+    ? authorization.slice("Bearer ".length)
+    : "";
+  const expectedDigest = createHash("sha256").update(config.apiToken).digest();
+  const suppliedDigest = createHash("sha256").update(suppliedToken).digest();
+
+  if (!suppliedToken || !timingSafeEqual(expectedDigest, suppliedDigest)) {
+    return reply.code(401).send({ error: "A valid bearer token is required." });
+  }
 });
 
 app.get("/health", async () => ({
